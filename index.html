@@ -682,9 +682,9 @@
     // KONFIGURASI SUPABASE & APLIKASI (WAJIB DIISI SEBELUM DEPLOY KE VERCEL)
     // =========================================================================
     const APP_CONFIG = {
-      SUPABASE_URL: 'https://vdnadbvwlzyaaksncgwn.supabase.co';
-      SUPABASE_ANON_KEY: sb_publishable_2RcwPCsiKNisLuCzYDmMlA_lQfifvWX,
-      LOGO_URL: "" // Isi dengan URL logo dari Supabase Storage atau "/logo.png"
+      SUPABASE_URL: "https://vdnadbvwlzyaaksncgwn.supabase.co/rest/v1/";,
+      SUPABASE_ANON_KEY: "sb_publishable_2RcwPCsiKNisLuCzYDmMlA_lQfifvWX",
+      LOGO_URL: "https://vdnadbvwlzyaaksncgwn.supabase.co/storage/v1/object/public/assets/logo%20sinarmas.png"
     };
 
     const sb = window.supabase.createClient(APP_CONFIG.SUPABASE_URL, APP_CONFIG.SUPABASE_ANON_KEY);
