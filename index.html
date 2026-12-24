@@ -1,0 +1,2253 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"> 
+  <title>Smart Tarjun Guest</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+  <!-- Supabase JS Client v2 -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- html2pdf.js untuk Download PDF Gate Pass langsung di Browser -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <style>
+    /* Custom Override: CMYK(0,0,0,90) = #1a1a1a */
+    :root {
+      --main-dark: #1a1a1a;
+    }
+    
+    body { background-color: #f8f9fa; font-family: 'Roboto', sans-serif; }
+    
+    .bg-primary { background-color: var(--main-dark) !important; }
+    .text-primary { color: var(--main-dark) !important; }
+    .btn-primary { background-color: var(--main-dark) !important; border-color: var(--main-dark) !important; color: white !important; }
+    .btn-primary:hover { background-color: #000 !important; border-color: #000 !important; }
+    .btn-outline-primary { color: var(--main-dark) !important; border-color: var(--main-dark) !important; }
+    .btn-outline-primary:hover { background-color: var(--main-dark) !important; color: white !important; }
+    .border-primary { border-color: var(--main-dark) !important; }
+    .spinner-border.text-primary { color: var(--main-dark) !important; }
+
+    /* ========================================= */
+    /* WEBVIEW & MOBILE OPTIMIZATIONS            */
+    /* ========================================= */
+    body {
+      -webkit-tap-highlight-color: transparent; 
+      -webkit-touch-callout: none; 
+    }
+    input, textarea, select {
+      user-select: auto; 
+    }
+    .btn, .nav-link, .form-check-input {
+      touch-action: manipulation; 
+    }
+
+    /* Responsivitas Mobile Font, Table, dan Form */
+    @media (max-width: 768px) {
+      .card-header { font-size: 1rem; }
+      .form-label { font-size: 0.8rem; }
+      .navbar-brand span { font-size: 1.1rem; }
+      h4 { font-size: 1.25rem; }
+      .btn { font-size: 0.85rem; }
+      .table th, .table td { font-size: 0.8rem; padding: 0.5rem; }
+      .container { padding-left: 10px; padding-right: 10px; }
+      .card-body { padding: 1rem; }
+      .modal-body { padding: 1rem; }
+    }
+
+    @media (max-width: 576px) {
+      .table-responsive { font-size: 0.75rem; }
+      .btn-sm { font-size: 0.75rem; padding: 0.25rem 0.5rem; }
+      h5.modal-title { font-size: 1.1rem; }
+      .badge-status { font-size: 0.7rem; }
+      .modal-info-label { width: 100%; display: block; margin-bottom: 2px; }
+      .modal-info-value { width: 100%; display: block; padding-bottom: 8px; font-weight: 500; }
+    }
+
+    /* Login Styles */
+    .login-container { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 15px; }
+    .login-box { width: 100%; max-width: 400px; padding: 2rem; background: white; border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+    
+    /* Navbar Logo */
+    .navbar-brand img { height: 40px; margin-right: 10px; }
+    
+    /* Custom Card & Form */
+    .form-label { font-size: 0.85rem; font-weight: 600; text-transform: uppercase; color: #5f6368; }
+    .card { border: none; box-shadow: 0 2px 5px rgba(0,0,0,0.05); margin-bottom: 1.5rem; }
+    .card-header { background-color: white; border-bottom: 1px solid #eee; font-weight: bold; color: var(--main-dark); }
+    
+    /* Table & Status */
+    .table th { background-color: #f1f3f4; font-size: 0.9rem; }
+    .badge-status { font-size: 0.8rem; padding: 0.5em 0.8em; border-radius: 10px; white-space: nowrap; }
+    
+    /* Loading */
+    #loading { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(255,255,255,0.8); z-index: 9999; display: flex; justify-content: center; align-items: center; }
+  </style>
+</head>
+<body>
+
+  <div id="loading" class="d-none">
+    <div class="spinner-border text-primary" role="status"><span class="visually-hidden">Loading...</span></div>
+  </div>
+
+  <div id="login-view" class="login-container">
+    <div class="login-box text-center">
+      <div class="mb-4">
+        <img id="logo-login" src="" class="img-fluid" style="max-height: 80px; display: none;">
+      </div>
+      <h5 class="mb-4 text-primary fw-bold">PERMINTAAN SARANA UNTUK VENDOR ATAU PIHAK EKSTERNAL</h5>
+      <div class="form-floating mb-3">
+        <input type="text" class="form-control" id="log-email" placeholder="Email">
+        <label for="log-email">Username</label>
+      </div>
+      <div class="form-floating mb-4">
+        <input type="password" class="form-control" id="log-pass" placeholder="Password" onkeydown="if(event.key==='Enter') auth()">
+        <label for="log-pass">Password</label>
+      </div>
+      <button class="btn btn-primary w-100 py-2 fw-bold" onclick="auth()">LOGIN / MASUK</button>
+      <div id="log-msg" class="text-danger mt-3 small"></div>
+    </div>
+  </div>
+
+  <div id="app-view" class="d-none">
+    
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm sticky-top">
+      <div class="container">
+        <a class="navbar-brand d-flex align-items-center" href="#">
+          <img id="logo-nav" src="" alt="Logo" style="display: none;">
+          <span class="d-none d-sm-block">PERMINTAAN SARANA UNTUK VENDOR ATAU PIHAK EKSTERNAL</span>
+        </a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+          <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="navbarNav">
+          <ul class="navbar-nav me-auto">
+            <li class="nav-item" id="nav-form">
+              <a class="nav-link nav-btn-form" href="javascript:void(0)" onclick="openCreate()"><i class="material-icons align-middle fs-6">add_circle</i> Buat Pengajuan</a>
+            </li>
+            <li class="nav-item" id="nav-list">
+              <a class="nav-link nav-btn-list" href="javascript:void(0)" onclick="nav('list'); loadData()"><i class="material-icons align-middle fs-6">history</i> Riwayat Data</a>
+            </li>
+            <li class="nav-item d-none" id="nav-menara">
+              <a class="nav-link nav-btn-menara" href="javascript:void(0)" onclick="nav('menara'); loadData()"><i class="material-icons align-middle fs-6">corporate_fare</i> Gate Menara</a>
+            </li>
+            <li class="nav-item d-none" id="nav-visitor">
+              <a class="nav-link nav-btn-visitor" href="javascript:void(0)" onclick="nav('visitor'); loadData()"><i class="material-icons align-middle fs-6">people</i> Daftar Tamu</a>
+            </li>
+            <li class="nav-item d-none" id="nav-credit">
+              <a class="nav-link nav-btn-credit" href="javascript:void(0)" onclick="nav('credit'); loadData()"><i class="material-icons align-middle fs-6">receipt_long</i> Credit Note</a>
+            </li>
+            <li class="nav-item">
+              <a class="nav-link nav-btn-profile" href="javascript:void(0)" onclick="nav('profile')"><i class="material-icons align-middle fs-6">lock</i> Ubah Password</a>
+            </li>
+            <li class="nav-item">
+              <a class="nav-link text-warning fw-bold" href="javascript:void(0)" onclick="refreshData()"><i class="material-icons align-middle fs-6">refresh</i> Refresh</a>
+            </li>
+          </ul>
+          <div class="d-flex align-items-center text-white">
+            <div class="me-3 text-end lh-1 d-none d-lg-block">
+              <div id="u-name" class="fw-bold" style="font-size: 0.9rem;">User</div>
+              <small id="u-role" class="text-white-50" style="font-size: 0.75rem; text-transform: uppercase;">ROLE</small>
+            </div>
+            <button class="btn btn-danger btn-sm fw-bold" onclick="logout()">Logout</button>
+          </div>
+        </div>
+      </div>
+    </nav>
+
+    <div class="container py-4">
+      
+      <div id="p-form">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h4 id="form-title" class="mb-0 text-secondary">Buat Pengajuan Baru</h4>
+          <button id="btn-cancel" class="btn btn-outline-danger btn-sm d-none" onclick="openCreate()">Batal Edit</button>
+        </div>
+
+        <input type="hidden" id="f-orig-pic"><input type="hidden" id="f-orig-nik">
+        <input type="hidden" id="f-orig-dept"><input type="hidden" id="f-orig-cc">
+
+        <div class="row g-3">
+          <div class="col-12">
+            <div class="card">
+              <div class="card-body">
+                <div class="row g-3">
+                  <div class="col-md-6">
+                    <label class="form-label">Nama Pemohon</label>
+                    <input id="f-pic" class="form-control bg-light" readonly>
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label">Divisi / Departemen</label>
+                    <input id="f-dept" class="form-control bg-light" readonly>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-12">
+            <div class="card">
+              <div class="card-header">Detail Kunjungan / Keperluan</div>
+              <div class="card-body">
+                <div class="row g-3">
+                  <div class="col-md-6">
+                    <label class="form-label">Tipe Tamu</label>
+                    <select id="f-tipe" class="form-select" onchange="togglePO()">
+                      <option>Internal</option>
+                      <option>Eksternal</option>
+                      <option>Gate Menara</option>
+                    </select>
+                  </div>
+                  <div class="col-md-6 d-none" id="box-po">
+                    <label class="form-label">No PO</label>
+                    <input id="f-po" class="form-control">
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label">Perusahaan</label>
+                    <input id="f-comp" class="form-control">
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label">Dibebankan ke Cost Center</label>
+                    <input id="f-beban" class="form-control">
+                  </div>
+                  <div class="col-12">
+                    <label class="form-label">Tujuan</label>
+                    <textarea id="f-tujuan" class="form-control" rows="2"></textarea>
+                  </div>
+                  
+                  <div class="col-md-6">
+                    <label class="form-label">Kategori Biaya</label>
+                    <select id="f-kategori-beban" class="form-select" onchange="toggleKategoriBeban()">
+                      <option value="-">- Pihak Penanggung Biaya -</option>
+                      <option value="Beban Perusahaan">Perusahaan</option>
+                      <option value="Bukan Beban Perusahaan">Pihak Eksternal / Vendor</option>
+                    </select>
+                  </div>
+                  <div class="col-md-6" id="box-jumlah-beban-manual">
+                    <label class="form-label">Jumlah Biaya </label>
+                    <input type="text" id="f-jumlah-beban" class="form-control" placeholder="Contoh: Rp 1.300.000 / transportasi">
+                  </div>
+
+                  <div class="col-12 d-none" id="box-beban-dinamis">
+                    <div class="p-3 bg-light border rounded">
+                        <label class="form-label fw-bold">Rincian Beban Perusahaan</label>
+                        <div id="beban-list" class="mb-2"></div>
+                        <button type="button" class="btn btn-outline-primary btn-sm" onclick="addBebanRow()"><i class="material-icons align-middle fs-6">add</i> Tambah Biaya</button>
+                        <div class="mt-3 text-end">
+                          <label class="fw-bold me-2">Total Beban:</label>
+                          <input id="f-b-grand" class="form-control d-inline-block fw-bold text-end border-primary text-primary" style="width:150px" readonly value="Rp 0">
+                        </div>
+                    </div>
+                  </div>
+
+                  <div class="col-12">
+                    <label class="form-label">Daftar Tamu</label>
+                    <div id="guest-list" class="w-100 mb-2"></div>
+                    <button class="btn btn-outline-primary btn-sm mt-1" onclick="addGuest()"><i class="material-icons align-middle fs-6">person_add</i> Tambah Tamu</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-12">
+            <div class="card">
+              <div class="card-header">Akses & Transport</div>
+              <div class="card-body">
+                <div class="row g-3">
+                  <div class="col-md-6">
+                    <label class="form-label">Akses Pabrik - Mulai</label>
+                    <input type="date" id="f-pabrik-in" class="form-control">
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label">Akses Pabrik - Selesai</label>
+                    <input type="date" id="f-pabrik-out" class="form-control">
+                  </div>
+                  
+                  <div class="col-md-4 col-12">
+                    <label class="form-label">Jemput (Tgl/Jam)</label>
+                    <input type="datetime-local" id="f-trans-in-date" class="form-control">
+                  </div>
+                  <div class="col-md-4 col-12">
+                    <label class="form-label">Lokasi Jemput</label>
+                    <input type="text" id="f-lokasi-in" class="form-control" placeholder="Contoh: Bandara Syamsudin Noor">
+                  </div>
+                  <div class="col-md-4 col-12">
+                    <label class="form-label">Kendaraan Jemput</label>
+                    <select id="f-trans-in-jenis" class="form-select">
+                        <option value="">- Pilih Transportasi -</option>
+                        <option value="Kendaraan Operasional GA">Kendaraan Operasional GA</option>
+                        <option value="Transportasi Mandiri">Transportasi Mandiri</option>
+                        <option value="Avanza">Avanza</option>
+                        <option value="Innova Classic">Innova Classic</option>
+                        <option value="Innova Reborn">Innova Reborn</option>
+                        <option value="Pajero">Pajero</option>
+                        <option value="Fortuner">Fortuner</option>
+                        <option value="Bis">Bis</option>
+                        <option value="Speedboat">Speedboat</option>
+                    </select>
+                  </div>
+
+                  <div class="col-md-4 col-12">
+                    <label class="form-label">Antar (Tgl/Jam)</label>
+                    <input type="datetime-local" id="f-trans-out-date" class="form-control">
+                  </div>
+                  <div class="col-md-4 col-12">
+                    <label class="form-label">Lokasi Antar</label>
+                    <input type="text" id="f-lokasi-out" class="form-control" placeholder="Contoh: Hotel Mercure">
+                  </div>
+                  <div class="col-md-4 col-12">
+                    <label class="form-label">Kendaraan Antar</label>
+                    <select id="f-trans-out-jenis" class="form-select">
+                        <option value="">- Pilih Transportasi -</option>
+                        <option value="Kendaraan Operasional GA">Kendaraan Operasional GA</option>
+                        <option value="Transportasi Mandiri">Transportasi Mandiri</option>
+                        <option value="Avanza">Avanza</option>
+                        <option value="Innova Classic">Innova Classic</option>
+                        <option value="Innova Reborn">Innova Reborn</option>
+                        <option value="Pajero">Pajero</option>
+                        <option value="Fortuner">Fortuner</option>
+                        <option value="Bis">Bis</option>
+                        <option value="Speedboat">Speedboat</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-12" id="sec-konsumsi">
+            <div class="card">
+              <div class="card-header">Konsumsi</div>
+              <div class="card-body">
+                <div class="table-responsive mb-2">
+                   <div id="meal-header" class="d-flex fw-bold border-bottom pb-2 mb-2 text-muted" style="font-size:0.85rem; min-width: 400px;">
+                      <div style="flex:2">Tanggal</div>
+                      <div style="flex:2">Tempat</div>
+                      <div style="flex:1">Qty</div>
+                      <div style="flex:2">Subtotal</div>
+                      <div style="width:40px"></div>
+                   </div>
+                   <div id="meal-list"></div>
+                </div>
+                <button class="btn btn-outline-primary btn-sm" onclick="addMealRow()"><i class="material-icons align-middle fs-6">restaurant</i> Tambah Makan</button>
+                <div class="mt-3 text-end">
+                  <label class="fw-bold me-2">Total Makan:</label>
+                  <input id="f-m-grand" class="form-control d-inline-block fw-bold text-end" style="width:150px" readonly value="Rp 0">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-12" id="sec-penginapan">
+            <div class="card">
+              <div class="card-header">Penginapan</div>
+              <div class="card-body">
+                <div class="row g-3">
+                  <div class="col-md-6 col-12">
+                    <label class="form-label">Tipe Kamar</label>
+                    <select id="f-room" class="form-select" onchange="reCalcAll()">
+                      <option value="-">Tidak</option>
+                      <option value="Filma">Filma</option>
+                      <option value="Kunci Mas">Kunci Mas</option>
+                    </select>
+                  </div>
+                  <div class="col-md-6 col-12 d-none" id="box-trans-gh">
+                    <label class="form-label">Transportasi Antar Jemput GH</label>
+                    <select id="f-trans-gh" class="form-select border-warning">
+                      <option value="-">- Pilih Transportasi -</option>
+                      <option value="Transportasi Mandiri">Transportasi Mandiri</option>
+                      <option value="Kendaraan Operasional GA">Kendaraan Operasional GA</option>
+                    </select>
+                  </div>
+                  <div class="col-md-12 col-12 ga-only d-none">
+                    <label class="form-label text-primary">No Kamar (Diisi GA)</label>
+                    <input id="f-room-no" class="form-control border-primary">
+                  </div>
+                  <div class="col-md-4 col-12">
+                    <label class="form-label">Check In</label>
+                    <input type="datetime-local" id="f-in" class="form-control" onchange="reCalcAll()">
+                  </div>
+                  <div class="col-md-4 col-12">
+                    <label class="form-label">Check Out</label>
+                    <input type="datetime-local" id="f-out" class="form-control" onchange="reCalcAll()">
+                  </div>
+                  <div class="col-md-4 col-12">
+                    <label class="form-label">Biaya Inap</label>
+                    <input id="f-i-tot" class="form-control fw-bold" readonly value="Rp 0">
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <div class="col-12 mt-2" id="sec-grand-total">
+             <div class="p-3 bg-white border border-2 border-primary rounded text-end shadow-sm d-flex flex-wrap justify-content-end align-items-center">
+                 <span class="fw-bold me-3 text-secondary" style="font-size:1.1rem;">TOTAL KESELURUHAN BIAYA:</span>
+                 <input id="f-grand-total" class="form-control fw-bold text-end text-primary" style="width:200px; font-size:1.2rem; background-color: #e9ecef; border:none;" readonly value="Rp 0">
+             </div>
+          </div>
+
+          <div class="col-12 mt-4">
+             <button class="btn btn-primary btn-lg w-100 shadow-sm" onclick="submit()">KIRIM DATA PENGAJUAN</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="p-list" class="d-none">
+        <h4 class="mb-3 text-secondary">Riwayat Pengajuan</h4>
+        
+        <div class="card p-3 mb-3">
+          <div class="row g-2">
+            <div class="col-md-4 col-12">
+              <label class="form-label">Cari (Nama/PT/ID)</label>
+              <input type="text" id="s-text" class="form-control" placeholder="Kata kunci..." onkeyup="filterData()">
+            </div>
+            <div class="col-md-3 col-12">
+              <label class="form-label">Dari Tanggal</label>
+              <input type="date" id="s-date-start" class="form-control" onchange="filterData()">
+            </div>
+            <div class="col-md-3 col-12">
+              <label class="form-label">Sampai Tanggal</label>
+              <input type="date" id="s-date-end" class="form-control" onchange="filterData()">
+            </div>
+            <div class="col-md-2 col-12 d-flex align-items-end">
+              <button class="btn btn-secondary w-100" onclick="resetFilter()">Reset</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>ID</th>
+                  <th>PIC</th>
+                  <th>Perusahaan</th>
+                  <th>Tamu</th>
+                  <th>Status</th>
+                  <th class="text-center">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="t-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div id="p-menara" class="d-none">
+        <h4 class="mb-3 text-secondary">Riwayat Akses Gate Menara</h4>
+        
+        <div class="card p-3 mb-3">
+          <div class="row g-2">
+            <div class="col-md-4 col-12">
+              <label class="form-label">Cari (Nama/PT/ID)</label>
+              <input type="text" id="m-text" class="form-control" placeholder="Kata kunci..." onkeyup="filterMenara()">
+            </div>
+            <div class="col-md-3 col-12">
+              <label class="form-label">Dari Tanggal</label>
+              <input type="date" id="m-date-start" class="form-control" onchange="filterMenara()">
+            </div>
+            <div class="col-md-3 col-12">
+              <label class="form-label">Sampai Tanggal</label>
+              <input type="date" id="m-date-end" class="form-control" onchange="filterMenara()">
+            </div>
+            <div class="col-md-2 col-12 d-flex align-items-end">
+              <button class="btn btn-secondary w-100" onclick="resetMenaraFilter()">Reset</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>ID</th>
+                  <th>PIC</th>
+                  <th>Perusahaan</th>
+                  <th>Tamu</th>
+                  <th>Status</th>
+                  <th class="text-center">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="m-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div id="p-visitor" class="d-none">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+           <h4 class="mb-0 text-secondary">Laporan Daftar Tamu</h4>
+        </div>
+        
+        <div class="card p-3 mb-3">
+          <div class="row g-2">
+            <div class="col-md-4 col-12">
+              <label class="form-label">Cari (Tamu / Perusahaan)</label>
+              <input type="text" id="v-text" class="form-control" placeholder="Kata kunci..." onkeyup="filterVisitor()">
+            </div>
+            <div class="col-md-3 col-12">
+              <label class="form-label">Dari Tanggal</label>
+              <input type="date" id="v-date-start" class="form-control" onchange="filterVisitor()">
+            </div>
+            <div class="col-md-3 col-12">
+              <label class="form-label">Sampai Tanggal</label>
+              <input type="date" id="v-date-end" class="form-control" onchange="filterVisitor()">
+            </div>
+            <div class="col-md-2 col-12 d-flex align-items-end gap-1">
+              <button class="btn btn-secondary w-100" onclick="resetVisitorFilter()">Reset</button>
+            </div>
+          </div>
+          <div class="row mt-3 ga-only d-none">
+            <div class="col-12 d-flex gap-2">
+              <button class="btn btn-success btn-sm fw-bold" onclick="exportVisitorExcel()"><i class="material-icons align-middle fs-6">grid_on</i> Simpan Excel</button>
+              <button class="btn btn-danger btn-sm fw-bold" onclick="exportVisitorPDF()"><i class="material-icons align-middle fs-6">picture_as_pdf</i> Simpan PDF</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" id="v-table-container">
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0" id="v-table">
+              <thead class="table-light">
+                <tr>
+                  <th>No</th>
+                  <th>Nama Tamu</th>
+                  <th>Instansi</th>
+                  <th>Penginapan</th>
+                  <th>Check In</th>
+                  <th>Check Out</th>
+                  <th>Approval</th>
+                  <th>Keterangan</th>
+                </tr>
+              </thead>
+              <tbody id="v-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div id="p-credit" class="d-none">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+           <h4 class="mb-0 text-secondary">Laporan Credit Note</h4>
+        </div>
+        
+        <div class="card p-3 mb-3">
+          <div class="row g-2">
+            <div class="col-md-4 col-12">
+              <label class="form-label">Cari (ID / PT / Cost Center)</label>
+              <input type="text" id="c-text" class="form-control" placeholder="Kata kunci..." onkeyup="filterCredit()">
+            </div>
+            <div class="col-md-3 col-12">
+              <label class="form-label">Dari Tanggal</label>
+              <input type="date" id="c-date-start" class="form-control" onchange="filterCredit()">
+            </div>
+            <div class="col-md-3 col-12">
+              <label class="form-label">Sampai Tanggal</label>
+              <input type="date" id="c-date-end" class="form-control" onchange="filterCredit()">
+            </div>
+            <div class="col-md-2 col-12 d-flex align-items-end gap-1">
+              <button class="btn btn-secondary w-100" onclick="resetCreditFilter()">Reset</button>
+            </div>
+          </div>
+          <div class="row mt-3">
+            <div class="col-12 d-flex gap-2">
+              <button class="btn btn-success btn-sm fw-bold" onclick="exportCreditSummaryExcel()"><i class="material-icons align-middle fs-6">grid_on</i> Simpan Rekapan Excel</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0" id="c-table">
+              <thead class="table-light">
+                <tr>
+                  <th>No</th>
+                  <th>ID Pengajuan</th>
+                  <th>Perusahaan</th>
+                  <th>CC Beban</th>
+                  <th>Biaya Inap</th>
+                  <th>Biaya Makan</th>
+                  <th>Status</th>
+                  <th class="text-center">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="c-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div id="p-profile" class="d-none">
+        <h4 class="mb-3 text-secondary">Manajemen Akun</h4>
+        <div class="row g-3">
+          <div class="col-md-6 col-12">
+            <div class="card p-4 h-100">
+              <h5 class="text-primary fw-bold mb-3"><i class="material-icons align-middle">lock_reset</i> Ubah Password Anda</h5>
+              <div class="mb-3">
+                <label class="form-label">Password Lama</label>
+                <input type="password" id="prof-old" class="form-control">
+              </div>
+              <div class="mb-3">
+                <label class="form-label">Password Baru</label>
+                <input type="password" id="prof-new" class="form-control">
+              </div>
+              <button class="btn btn-primary w-100 mt-auto fw-bold" onclick="doChangePass()">SIMPAN PASSWORD</button>
+            </div>
+          </div>
+          
+          <div class="col-md-6 col-12 admin-ga-only d-none">
+            <div class="card p-4 h-100 border-danger border-2">
+              <h5 class="text-danger fw-bold mb-1"><i class="material-icons align-middle">admin_panel_settings</i> Reset Password User</h5>
+              <p class="small text-muted mb-3">Fitur khusus Admin/GA. Password user akan dikembalikan menjadi <b>pass123</b></p>
+              <div class="mb-3">
+                <label class="form-label text-danger fw-bold">Email / Username Akun</label>
+                <input type="text" id="prof-reset-email" class="form-control border-danger" placeholder="Ketik email user di sini...">
+              </div>
+              <button class="btn btn-danger w-100 mt-auto fw-bold" onclick="doResetPass()">RESET KE "pass123"</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <div class="modal fade" id="m-review" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header bg-primary text-white">
+          <h5 class="modal-title">Review Data Lengkap</h5>
+          <button type="button" class="btn-close btn-close-white" onclick="closeModal()"></button>
+        </div>
+        <div class="modal-body" id="rev-body"></div>
+        <div class="modal-footer bg-light" id="rev-actions"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="m-cn-options" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header bg-primary text-white">
+          <h5 class="modal-title">Cetak Opsi Credit Note</h5>
+          <button type="button" class="btn-close btn-close-white" onclick="closeCNModal()"></button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" id="cn-id">
+          <div class="mb-3">
+            <label class="form-label fw-bold">Pilih Tamu (Customer):</label>
+            <div id="cn-guest-list"></div>
+            <small class="text-muted">Pilih satu tamu atau lebih untuk dimunculkan di nota.</small>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-bold">Nomor Nota:</label>
+            <input type="text" id="cn-nomor" class="form-control" placeholder="Contoh: TJN/GH/2026-04-02/001">
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-bold">GL Account:</label>
+            <input type="text" id="cn-gl-account" class="form-control" value="70107100">
+          </div>
+          <hr>
+          <div class="mb-3">
+            <label class="form-label fw-bold">Komponen Biaya yang Ditampilkan:</label>
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="cn-inc-inap" checked>
+              <label class="form-check-label" for="cn-inc-inap">Biaya Penginapan</label>
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="cn-inc-makan" checked>
+              <label class="form-check-label" for="cn-inc-makan">Biaya Makan / Konsumsi</label>
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="cn-inc-beban" checked>
+              <label class="form-check-label" for="cn-inc-beban">Biaya Beban Perusahaan</label>
+            </div>
+            <small class="text-muted">Jika tidak dicentang, biayanya akan menjadi 0 (strip) dan tidak ditambahkan ke Grand Total.</small>
+          </div>
+        </div>
+        <div class="modal-footer bg-light d-flex flex-wrap gap-2">
+          <button class="btn btn-success flex-grow-1" onclick="executePrintCN('excel')"><i class="material-icons align-middle fs-6">grid_on</i> Unduh Excel</button>
+          <button class="btn btn-danger flex-grow-1" onclick="executePrintCN('pdf')"><i class="material-icons align-middle fs-6">picture_as_pdf</i> Cetak PDF</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  
+  <script>
+    // =========================================================================
+    // KONFIGURASI SUPABASE & APLIKASI (WAJIB DIISI SEBELUM DEPLOY KE VERCEL)
+    // =========================================================================
+    const APP_CONFIG = {
+      SUPABASE_URL: 'https://vdnadbvwlzyaaksncgwn.supabase.co';
+      SUPABASE_ANON_KEY: sb_publishable_2RcwPCsiKNisLuCzYDmMlA_lQfifvWX,
+      LOGO_URL: "" // Isi dengan URL logo dari Supabase Storage atau "/logo.png"
+    };
+
+    const sb = window.supabase.createClient(APP_CONFIG.SUPABASE_URL, APP_CONFIG.SUPABASE_ANON_KEY);
+
+    let CURR_USER = null;
+    let RAW_DATA = [];
+    let VISITOR_DATA = [];
+    let CREDIT_DATA = [];
+    let EDIT_ID = null;
+    let reviewModal;
+    let cnModal;
+
+    function getTimestampStr() {
+      const now = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      return `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+    }
+
+    function terbilang(angka) {
+        var bilangan = ["", "Satu", "Dua", "Tiga", "Empat", "Lima", "Enam", "Tujuh", "Delapan", "Sembilan", "Sepuluh", "Sebelas"];
+        var temp = "";
+        if (angka < 12) { temp = " " + bilangan[angka]; }
+        else if (angka < 20) { temp = terbilang(angka - 10) + " Belas"; }
+        else if (angka < 100) { temp = terbilang(Math.floor(angka / 10)) + " Puluh" + terbilang(angka % 10); }
+        else if (angka < 200) { temp = " Seratus" + terbilang(angka - 100); }
+        else if (angka < 1000) { temp = terbilang(Math.floor(angka / 100)) + " Ratus" + terbilang(angka % 100); }
+        else if (angka < 2000) { temp = " Seribu" + terbilang(angka - 1000); }
+        else if (angka < 1000000) { temp = terbilang(Math.floor(angka / 1000)) + " Ribu" + terbilang(angka % 1000); }
+        else if (angka < 1000000000) { temp = terbilang(Math.floor(angka / 1000000)) + " Juta" + terbilang(angka % 1000000); }
+        return temp;
+    }
+
+    function formatTanggalIndo(d) {
+       if(!d) return "-";
+       const hari = ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
+       const bln = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+       let dt = new Date(d);
+       if(isNaN(dt)) return "-";
+       return `${dt.getDate()} - ${bln[dt.getMonth()]} - ${dt.getFullYear()}`;
+    }
+
+    // --- INIT ---
+    window.onload = () => {
+       reviewModal = new bootstrap.Modal(document.getElementById('m-review'));
+       cnModal = new bootstrap.Modal(document.getElementById('m-cn-options'));
+
+       if (APP_CONFIG.LOGO_URL) {
+          const logoLogin = document.getElementById('logo-login');
+          const logoNav = document.getElementById('logo-nav');
+          logoLogin.src = APP_CONFIG.LOGO_URL;
+          logoLogin.style.display = 'block';
+          logoNav.src = APP_CONFIG.LOGO_URL;
+          logoNav.style.display = 'block';
+       }
+    };
+
+    function loading(show) {
+       document.getElementById('loading').classList.toggle('d-none', !show);
+    }
+
+    // --- AUTH & PASSWORDS (SUPABASE) ---
+    async function auth() {
+       const e = document.getElementById('log-email').value.trim();
+       const p = document.getElementById('log-pass').value;
+       
+       if(!e || !p) {
+         document.getElementById('log-msg').innerText = "Email & Password wajib diisi!";
+         return;
+       }
+
+       loading(true);
+       document.getElementById('log-msg').innerText = "";
+
+       try {
+          const { data, error } = await sb
+            .from('users')
+            .select('*')
+            .eq('email', e)
+            .eq('password', p)
+            .maybeSingle();
+
+          loading(false);
+
+          if (error) {
+             document.getElementById('log-msg').innerText = "Error database: " + error.message;
+             return;
+          }
+
+          if (data) {
+             CURR_USER = {
+                email: data.email,
+                nama: data.nama,
+                nik: data.nik || '-',
+                dept: data.dept || '-',
+                cc: data.cost_center || '-',
+                role: String(data.role || 'user').toLowerCase()
+             };
+             const role = CURR_USER.role;
+             
+             document.getElementById('login-view').classList.add('d-none');
+             document.getElementById('login-view').classList.remove('d-flex');
+             document.getElementById('app-view').classList.remove('d-none');
+             
+             document.getElementById('u-name').innerText = CURR_USER.nama;
+             document.getElementById('u-role').innerText = role;
+             document.getElementById('f-pic').value = CURR_USER.nama;
+             document.getElementById('f-dept').value = CURR_USER.dept;
+             
+             // --- MENU VISIBILITY LOGIC BERDASARKAN ROLE ---
+             document.getElementById('nav-form').classList.add('d-none');
+             document.getElementById('nav-list').classList.add('d-none');
+             document.getElementById('nav-menara').classList.add('d-none');
+             document.getElementById('nav-visitor').classList.add('d-none');
+             document.getElementById('nav-credit').classList.add('d-none');
+             document.querySelectorAll('.ga-only').forEach(x => x.classList.add('d-none'));
+             document.querySelectorAll('.admin-ga-only').forEach(x => x.classList.add('d-none'));
+
+             if (role === 'security') {
+                document.getElementById('nav-menara').classList.remove('d-none');
+                nav('menara');
+             } else if (role === 'administrator') {
+                document.getElementById('nav-form').classList.remove('d-none');
+                document.getElementById('nav-list').classList.remove('d-none');
+                document.getElementById('nav-menara').classList.remove('d-none');
+                document.getElementById('nav-visitor').classList.remove('d-none');
+                document.getElementById('nav-credit').classList.remove('d-none');
+                document.querySelectorAll('.ga-only').forEach(x => x.classList.remove('d-none'));
+                document.querySelectorAll('.admin-ga-only').forEach(x => x.classList.remove('d-none'));
+                nav('list');
+             } else if (role === 'ga') {
+                document.getElementById('nav-form').classList.remove('d-none');
+                document.getElementById('nav-list').classList.remove('d-none');
+                document.getElementById('nav-menara').classList.remove('d-none');
+                document.getElementById('nav-visitor').classList.remove('d-none');
+                document.querySelectorAll('.ga-only').forEach(x => x.classList.remove('d-none'));
+                document.querySelectorAll('.admin-ga-only').forEach(x => x.classList.remove('d-none'));
+                nav('list');
+             } else {
+                // user, hrga, management, procurement
+                document.getElementById('nav-form').classList.remove('d-none');
+                document.getElementById('nav-list').classList.remove('d-none');
+                nav('list');
+             }
+             
+             loadData();
+          } else {
+             document.getElementById('log-msg').innerText = "Username atau Password salah!";
+          }
+       } catch (err) {
+          loading(false);
+          document.getElementById('log-msg').innerText = "Terjadi kesalahan koneksi server.";
+       }
+    }
+
+    function logout() {
+       CURR_USER = null;
+       document.getElementById('app-view').classList.add('d-none');
+       document.getElementById('login-view').classList.remove('d-none');
+       document.getElementById('login-view').classList.add('d-flex');
+       document.getElementById('log-email').value = "";
+       document.getElementById('log-pass').value = "";
+       document.getElementById('log-msg').innerText = "";
+       
+       RAW_DATA = [];
+       VISITOR_DATA = [];
+       CREDIT_DATA = [];
+       document.getElementById('t-body').innerHTML = "";
+       if(document.getElementById('m-body')) document.getElementById('m-body').innerHTML = "";
+    }
+
+    async function doChangePass() {
+      const oldP = document.getElementById('prof-old').value;
+      const newP = document.getElementById('prof-new').value;
+      if(!oldP || !newP) return alert("Harap isi password lama dan baru!");
+      
+      loading(true);
+      try {
+         const { data: userCheck } = await sb
+           .from('users')
+           .select('id')
+           .eq('email', CURR_USER.email)
+           .eq('password', oldP)
+           .maybeSingle();
+
+         if (!userCheck) {
+            loading(false);
+            return alert("Password lama tidak sesuai!");
+         }
+
+         const { error } = await sb
+           .from('users')
+           .update({ password: newP })
+           .eq('email', CURR_USER.email);
+
+         loading(false);
+         if (error) return alert("Gagal mengubah password: " + error.message);
+
+         alert("Password berhasil diperbarui!");
+         document.getElementById('prof-old').value = "";
+         document.getElementById('prof-new').value = "";
+      } catch (err) {
+         loading(false);
+         alert("Terjadi kesalahan sistem.");
+      }
+    }
+
+    async function doResetPass() {
+      const target = document.getElementById('prof-reset-email').value.trim();
+      if(!target) return alert("Masukkan email/username user yang akan direset!");
+      if(!confirm("Yakin mereset password user '" + target + "' menjadi pass123?")) return;
+
+      loading(true);
+      try {
+         const { data, error } = await sb
+           .from('users')
+           .update({ password: 'pass123' })
+           .eq('email', target)
+           .select();
+
+         loading(false);
+         if (error) return alert("Gagal reset password: " + error.message);
+         if (!data || data.length === 0) return alert("User '" + target + "' tidak ditemukan!");
+
+         alert("Password user '" + target + "' berhasil direset menjadi 'pass123'.");
+         document.getElementById('prof-reset-email').value = "";
+      } catch (err) {
+         loading(false);
+         alert("Terjadi kesalahan sistem.");
+      }
+    }
+
+    // --- NAVIGATION ---
+    function openCreate() {
+       EDIT_ID = null;
+       resetForm();
+       nav('form');
+    }
+
+    function nav(page) {
+       document.querySelectorAll('.nav-link').forEach(el => el.classList.remove('active'));
+       document.getElementById('p-form').classList.add('d-none');
+       document.getElementById('p-list').classList.add('d-none');
+       document.getElementById('p-menara').classList.add('d-none');
+       document.getElementById('p-visitor').classList.add('d-none');
+       document.getElementById('p-credit').classList.add('d-none');
+       document.getElementById('p-profile').classList.add('d-none');
+
+       if(page === 'form') {
+          document.querySelector('.nav-btn-form').classList.add('active');
+          document.getElementById('p-form').classList.remove('d-none');
+       } else if (page === 'list') {
+          document.querySelector('.nav-btn-list').classList.add('active');
+          document.getElementById('p-list').classList.remove('d-none');
+       } else if (page === 'menara') {
+          document.querySelector('.nav-btn-menara').classList.add('active');
+          document.getElementById('p-menara').classList.remove('d-none');
+          filterMenara(); 
+       } else if (page === 'visitor') {
+          document.querySelector('.nav-btn-visitor').classList.add('active');
+          document.getElementById('p-visitor').classList.remove('d-none');
+          filterVisitor(); 
+       } else if (page === 'credit') {
+          document.querySelector('.nav-btn-credit').classList.add('active');
+          document.getElementById('p-credit').classList.remove('d-none');
+          filterCredit(); 
+       } else if (page === 'profile') {
+          document.querySelector('.nav-btn-profile').classList.add('active');
+          document.getElementById('p-profile').classList.remove('d-none');
+       }
+    }
+
+    // --- FORM LOGIC ---
+    function applyUserEditRestrictions(isRestricted) {
+        const lockFields = ['f-tipe', 'f-po', 'f-comp', 'f-beban', 'f-tujuan', 'f-kategori-beban', 'f-jumlah-beban', 'f-pabrik-in', 'f-pabrik-out', 'f-room'];
+        lockFields.forEach(fid => {
+            const el = document.getElementById(fid);
+            if(el) el.disabled = isRestricted;
+        });
+        
+        const btnAddBeban = document.querySelector('button[onclick="addBebanRow()"]');
+        if(btnAddBeban) {
+            if(isRestricted) btnAddBeban.classList.add('d-none');
+            else btnAddBeban.classList.remove('d-none');
+        }
+        
+        document.querySelectorAll('.beban-row input').forEach(inp => {
+            inp.readOnly = isRestricted;
+        });
+        document.querySelectorAll('.beban-row button').forEach(btn => {
+            if(isRestricted) btn.classList.add('d-none');
+            else btn.classList.remove('d-none');
+        });
+    }
+
+    function toggleKategoriBeban() {
+        const val = document.getElementById('f-kategori-beban').value;
+        if(val === 'Beban Perusahaan') {
+            document.getElementById('box-jumlah-beban-manual').classList.add('d-none');
+            document.getElementById('box-beban-dinamis').classList.remove('d-none');
+        } else {
+            document.getElementById('box-jumlah-beban-manual').classList.remove('d-none');
+            document.getElementById('box-beban-dinamis').classList.add('d-none');
+        }
+        reCalcAll();
+    }
+
+    function addGuest(val="") {
+       const d = document.createElement('div'); 
+       d.className="input-group mb-2 w-100"; 
+       d.innerHTML=`
+         <input type="text" class="form-control inp-guest" value="${val}" placeholder="Nama Tamu Lengkap" onkeyup="reCalcAll()">
+         <button class="btn btn-outline-danger" type="button" onclick="this.parentElement.remove();reCalcAll()"><i class="material-icons">delete</i></button>
+       `;
+       document.getElementById('guest-list').appendChild(d); reCalcAll();
+    }
+    
+    function addMealRow(d=null) {
+       const r = document.createElement('div'); r.className="d-flex gap-2 mb-2 align-items-center meal-row d-flex-wrap";
+       const prc = d ? d.prc : "30000";
+       r.innerHTML=`
+         <input type="date" class="form-control form-control-sm m-date" style="flex:2; min-width: 110px;" value="${d?d.tgl:''}" onchange="calcM()">
+         <select class="form-select form-select-sm m-loc" style="flex:2; min-width: 130px;" onchange="calcM()">
+            <option value="30000" ${prc=='30000'?'selected':''}>Kunci/Filma (30rb)</option>
+            <option value="19500" ${prc=='19500'?'selected':''}>Kantin (19.5rb)</option>
+         </select>
+         <input type="number" class="form-control form-control-sm m-qty" style="flex:1; min-width: 60px;" value="${d?d.qty:1}" min="1" onchange="calcM()">
+         <input class="form-control form-control-sm m-sub bg-light" style="flex:2; min-width: 100px;" readonly>
+         <button class="btn btn-outline-danger btn-sm" onclick="this.parentElement.remove();calcM()"><i class="material-icons" style="font-size:1rem">close</i></button>
+       `;
+       document.getElementById('meal-list').appendChild(r); calcM();
+    }
+
+    function addBebanRow(d=null) {
+       const r = document.createElement('div'); r.className="d-flex gap-2 mb-2 align-items-center beban-row d-flex-wrap";
+       r.innerHTML=`
+         <input type="text" class="form-control form-control-sm b-ket" style="flex:2; min-width: 130px;" placeholder="Keterangan (ex: Tiket Pesawat)" value="${d?d.ket:''}">
+         <input type="number" class="form-control form-control-sm b-nom" style="flex:1; min-width: 100px;" placeholder="Nominal Rupiah" value="${d?d.nom:''}" min="0" onchange="calcBeban()" onkeyup="calcBeban()">
+         <button class="btn btn-outline-danger btn-sm" onclick="this.parentElement.remove();calcBeban()"><i class="material-icons" style="font-size:1rem">close</i></button>
+       `;
+       document.getElementById('beban-list').appendChild(r); calcBeban();
+    }
+
+    function reCalcAll() { 
+       calcM(); 
+       calcInap(); 
+       calcBeban(); 
+       calcGrandTotal();
+    }
+    
+    function calcM() {
+       const g = document.querySelectorAll('.inp-guest').length;
+       let tot = 0;
+       document.querySelectorAll('.meal-row').forEach(r => {
+          const p = parseInt(r.querySelector('.m-loc').value)||0;
+          const q = parseInt(r.querySelector('.m-qty').value)||0;
+          const sub = g*p*q;
+          r.querySelector('.m-sub').value = "Rp "+sub.toLocaleString('id-ID');
+          tot+=sub;
+       });
+       document.getElementById('f-m-grand').value="Rp "+tot.toLocaleString('id-ID');
+       calcGrandTotal();
+    }
+
+    function calcBeban() {
+       let tot = 0;
+       document.querySelectorAll('.beban-row').forEach(r => {
+          const n = parseInt(r.querySelector('.b-nom').value)||0;
+          tot += n;
+       });
+       document.getElementById('f-b-grand').value = "Rp " + tot.toLocaleString('id-ID');
+       calcGrandTotal();
+    }
+
+    function calcInap() {
+       const rm = document.getElementById('f-room').value;
+       const boxTransGH = document.getElementById('box-trans-gh');
+       
+       if(rm !== '-') {
+           boxTransGH.classList.remove('d-none');
+       } else {
+           boxTransGH.classList.add('d-none');
+           document.getElementById('f-trans-gh').value = "-";
+       }
+
+       const g = document.querySelectorAll('.inp-guest').length;
+       const dIn = new Date(document.getElementById('f-in').value);
+       const dOut = new Date(document.getElementById('f-out').value);
+       const el = document.getElementById('f-i-tot');
+       
+       if(rm==='-' || isNaN(dIn) || isNaN(dOut) || dOut<=dIn) { el.value="Rp 0"; calcGrandTotal(); return; }
+       
+       let nights = (new Date(dOut.setHours(0,0,0,0)) - new Date(dIn.setHours(0,0,0,0)))/86400000;
+       if(new Date(document.getElementById('f-out').value).getHours() > 10) nights++;
+       if(nights<1) nights=1;
+       
+       const prc = 0; 
+       el.value = "Rp " + (prc*g*nights).toLocaleString('id-ID');
+       calcGrandTotal();
+    }
+    
+    function calcGrandTotal() {
+       let grandTotal = 0;
+       
+       const tipeTamu = document.getElementById('f-tipe').value;
+       if(tipeTamu === 'Gate Menara') {
+           const el = document.getElementById('f-grand-total');
+           if(el) el.value = "Rp 0";
+           return;
+       }
+       
+       const valMakan = document.getElementById('f-m-grand').value.replace(/[^0-9]/g, '');
+       grandTotal += parseInt(valMakan) || 0;
+       
+       const valInap = document.getElementById('f-i-tot').value.replace(/[^0-9]/g, '');
+       grandTotal += parseInt(valInap) || 0;
+       
+       if(document.getElementById('f-kategori-beban').value === 'Beban Perusahaan') {
+          const valBeban = document.getElementById('f-b-grand').value.replace(/[^0-9]/g, '');
+          grandTotal += parseInt(valBeban) || 0;
+       }
+       
+       const grandEl = document.getElementById('f-grand-total');
+       if(grandEl) {
+           grandEl.value = "Rp " + grandTotal.toLocaleString('id-ID');
+       }
+    }
+    
+    function togglePO() { 
+      const tipe = document.getElementById('f-tipe').value;
+      const isExt = tipe === 'Eksternal';
+      const isMenara = tipe === 'Gate Menara';
+      
+      document.getElementById('box-po').classList.toggle('d-none', !isExt); 
+      
+      document.getElementById('sec-konsumsi').classList.toggle('d-none', isMenara);
+      document.getElementById('sec-penginapan').classList.toggle('d-none', isMenara);
+      document.getElementById('sec-grand-total').classList.toggle('d-none', isMenara);
+      
+      if(isMenara) {
+         document.getElementById('meal-list').innerHTML = "";
+         document.getElementById('f-m-grand').value = "Rp 0";
+         document.getElementById('f-room').value = "-";
+         document.getElementById('f-trans-gh').value = "-";
+         document.getElementById('f-room-no').value = "";
+         document.getElementById('f-in').value = "";
+         document.getElementById('f-out').value = "";
+         document.getElementById('f-i-tot').value = "Rp 0";
+         document.getElementById('box-trans-gh').classList.add('d-none');
+      }
+      
+      reCalcAll();
+    }
+
+    async function submit() {
+       const guests = Array.from(document.querySelectorAll('.inp-guest')).map(x=>x.value.trim()).filter(x=>x);
+       if(!guests.length) return alert("Minimal 1 Tamu");
+       
+       loading(true);
+       const meals = Array.from(document.querySelectorAll('.meal-row')).map(r=>({
+          tgl: r.querySelector('.m-date').value,
+          prc: r.querySelector('.m-loc').value,
+          qty: r.querySelector('.m-qty').value,
+          loc: r.querySelector('.m-loc').selectedOptions[0].text
+       }));
+
+       const bebanDetail = Array.from(document.querySelectorAll('.beban-row')).map(r=>({
+          ket: r.querySelector('.b-ket').value,
+          nom: r.querySelector('.b-nom').value
+       }));
+       const bebanTotal = document.getElementById('f-b-grand').value;
+       const elGrand = document.getElementById('f-grand-total');
+       const tipeTamu = document.getElementById('f-tipe').value;
+       const kategoriBeban = document.getElementById('f-kategori-beban').value;
+
+       const tsStr = getTimestampStr();
+
+       const payload = {
+          namapic: EDIT_ID ? document.getElementById('f-orig-pic').value : CURR_USER.nama,
+          nikpic: EDIT_ID ? document.getElementById('f-orig-nik').value : CURR_USER.nik,
+          departemenpic: EDIT_ID ? document.getElementById('f-orig-dept').value : CURR_USER.dept,
+          costcenterpic: EDIT_ID ? document.getElementById('f-orig-cc').value : CURR_USER.cc,
+          tipetamu: tipeTamu,
+          nopo: document.getElementById('f-po').value,
+          namaperusahaan: document.getElementById('f-comp').value,
+          bebancostcenter: document.getElementById('f-beban').value,
+          tujuankedatangan: document.getElementById('f-tujuan').value,
+          namatamu: guests.join(', '),
+          
+          aksesmasuk: document.getElementById('f-pabrik-in').value,
+          akseskeluar: document.getElementById('f-pabrik-out').value,
+          
+          transdatangtgl: document.getElementById('f-trans-in-date').value.replace('T',' '),
+          transdatangunit: document.getElementById('f-trans-in-jenis').value,
+          lokasijemput: document.getElementById('f-lokasi-in').value,
+          
+          transpulangtgl: document.getElementById('f-trans-out-date').value.replace('T',' '),
+          transpulangunit: document.getElementById('f-trans-out-jenis').value,
+          lokasiantar: document.getElementById('f-lokasi-out').value,
+
+          mealdetail: JSON.stringify(meals),
+          makantotal: document.getElementById('f-m-grand').value,
+          tipeguesthouse: document.getElementById('f-room').value,
+          nomorkamar: document.getElementById('f-room-no').value, 
+          checkin: document.getElementById('f-in').value.replace('T',' '),
+          checkout: document.getElementById('f-out').value.replace('T',' '),
+          totalbiayainap: document.getElementById('f-i-tot').value,
+          
+          transantarjemputgh: document.getElementById('f-trans-gh').value,
+          kategoribebanbiaya: kategoriBeban,
+          jumlahbebanbiaya: document.getElementById('f-jumlah-beban').value,
+          detailbebanperusahaan: kategoriBeban === 'Beban Perusahaan' ? JSON.stringify(bebanDetail) : '[]',
+          totalbebanperusahaan: kategoriBeban === 'Beban Perusahaan' ? bebanTotal : "Rp 0",
+          totalkeseluruhan: elGrand ? elGrand.value : "Rp 0"
+       };
+
+       try {
+          if (EDIT_ID) {
+             const existing = RAW_DATA.find(r => r.idgrup === EDIT_ID);
+             const oldLog = existing && existing.logaktivitas ? existing.logaktivitas + "\n" : "";
+             payload.logaktivitas = `${oldLog}[${tsStr}] EDIT oleh ${CURR_USER.nama} (${CURR_USER.role.toUpperCase()})`;
+
+             const { error } = await sb
+               .from('pengajuan_tamu')
+               .update(payload)
+               .eq('idgrup', EDIT_ID);
+
+             loading(false);
+             if (error) return alert("Gagal memperbarui data: " + error.message);
+             alert("Data pengajuan " + EDIT_ID + " berhasil diperbarui!");
+          } else {
+             // Generate ID Grup unik: TJN-YYYYMMDD-XXX
+             const now = new Date();
+             const ymd = `${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}`;
+             const rand = String(Math.floor(100 + Math.random() * 900));
+             payload.idgrup = `TJN-${ymd}-${rand}`;
+
+             // Penentuan Status Awal sesuai Tipe Tamu
+             if (tipeTamu === 'Eksternal') {
+                payload.status = 'Waiting Procurement';
+             } else if (tipeTamu === 'Gate Menara') {
+                payload.status = 'Waiting HRGA';
+             } else {
+                payload.status = 'Waiting HRGA';
+             }
+
+             payload.logaktivitas = `[${tsStr}] CREATE oleh ${CURR_USER.nama} (${CURR_USER.role.toUpperCase()})`;
+
+             const { error } = await sb
+               .from('pengajuan_tamu')
+               .insert([payload]);
+
+             loading(false);
+             if (error) return alert("Gagal menyimpan data: " + error.message);
+             alert("Pengajuan berhasil dikirim dengan ID: " + payload.idgrup);
+          }
+
+          openCreate(); 
+          loadData(); 
+          nav('list');
+       } catch (err) {
+          loading(false);
+          alert("Terjadi kesalahan saat menyimpan data.");
+       }
+    }
+
+    // --- DATA & TABLES (SUPABASE) ---
+    function refreshData() {
+        if(CURR_USER) {
+            loading(true);
+            loadData();
+        }
+    }
+
+    async function loadData() {
+       document.getElementById('t-body').innerHTML = '<tr><td colspan="6" class="text-center p-4">Loading Data...</td></tr>';
+       if(document.getElementById('m-body')) document.getElementById('m-body').innerHTML = '<tr><td colspan="6" class="text-center p-4">Loading Data...</td></tr>';
+       
+       try {
+          let query = sb
+            .from('pengajuan_tamu')
+            .select('*')
+            .order('timestamp', { ascending: false });
+
+          if (CURR_USER.role === 'user') {
+             query = query.eq('namapic', CURR_USER.nama);
+          }
+
+          const { data, error } = await query;
+          loading(false);
+
+          if (error) {
+             alert("Gagal memuat data: " + error.message);
+             return;
+          }
+
+          RAW_DATA = data || [];
+          filterData();
+          filterMenara(); 
+          filterVisitor();
+          if (CURR_USER && CURR_USER.role === 'administrator') {
+             filterCredit();
+          }
+       } catch (err) {
+          loading(false);
+          alert("Terjadi kesalahan koneksi saat memuat data.");
+       }
+    }
+
+    function resetFilter() {
+      document.getElementById('s-text').value = "";
+      document.getElementById('s-date-start').value = "";
+      document.getElementById('s-date-end').value = "";
+      filterData();
+    }
+
+    function filterData() {
+       const txt = document.getElementById('s-text').value.toLowerCase();
+       const dStart = document.getElementById('s-date-start').value;
+       const dEnd = document.getElementById('s-date-end').value;
+       
+       let filtered = RAW_DATA.filter(r => {
+          if ((CURR_USER.role === 'ga' || CURR_USER.role === 'administrator') && String(r.tipetamu).trim() === "Gate Menara") return false;
+
+          const matchText = (
+             String(r.idgrup || "").toLowerCase().includes(txt) || 
+             String(r.namapic || "").toLowerCase().includes(txt) || 
+             String(r.namaperusahaan || "").toLowerCase().includes(txt) ||
+             String(r.namatamu || "").toLowerCase().includes(txt)
+          );
+          
+          let matchDate = true;
+          if(dStart && dEnd) {
+             const rowDate = String(r.timestamp || "").substring(0, 10);
+             matchDate = rowDate >= dStart && rowDate <= dEnd;
+          }
+          return matchText && matchDate;
+       });
+       
+       renderTable(filtered);
+    }
+
+    function renderTable(data) {
+       const tb = document.getElementById('t-body');
+       tb.innerHTML = "";
+       if(!data.length) { tb.innerHTML='<tr><td colspan="6" class="text-center text-muted py-4">Data tidak ditemukan</td></tr>'; return; }
+       
+       data.forEach(r => {
+          let cls = 'bg-secondary';
+          if(r.status==='Approved') cls = 'bg-success';
+          else if((r.status||"").includes('Reject')) cls = 'bg-danger';
+          else if((r.status||"").includes('Waiting')) cls = 'bg-warning text-dark';
+
+          tb.innerHTML += `<tr>
+              <td><span class="fw-bold text-primary">${r.idgrup}</span></td>
+              <td>${r.namapic}</td>
+              <td>${r.namaperusahaan}</td>
+              <td><div style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${r.namatamu}">${r.namatamu}</div></td>
+              <td><span class="badge ${cls} badge-status">${r.status}</span></td>
+              <td class="text-center"><button class="btn btn-sm btn-outline-primary" onclick="openReview('${r.idgrup}')">Detail</button></td>
+          </tr>`;
+       });
+    }
+
+    // --- FUNGSI FILTER & REKAPAN BARU KHUSUS GATE MENARA ---
+    function resetMenaraFilter() {
+      document.getElementById('m-text').value = "";
+      document.getElementById('m-date-start').value = "";
+      document.getElementById('m-date-end').value = "";
+      filterMenara();
+    }
+
+    function filterMenara() {
+       const txt = document.getElementById('m-text').value.toLowerCase();
+       const dStart = document.getElementById('m-date-start').value;
+       const dEnd = document.getElementById('m-date-end').value;
+       
+       let filtered = RAW_DATA.filter(r => {
+          if (String(r.tipetamu).trim() !== "Gate Menara") return false;
+
+          const matchText = (
+             String(r.idgrup || "").toLowerCase().includes(txt) || 
+             String(r.namapic || "").toLowerCase().includes(txt) || 
+             String(r.namaperusahaan || "").toLowerCase().includes(txt) ||
+             String(r.namatamu || "").toLowerCase().includes(txt)
+          );
+          
+          let matchDate = true;
+          if(dStart && dEnd) {
+             const rowDate = String(r.timestamp || "").substring(0, 10);
+             matchDate = rowDate >= dStart && rowDate <= dEnd;
+          }
+          return matchText && matchDate;
+       });
+       
+       renderMenaraTable(filtered);
+    }
+
+    function renderMenaraTable(data) {
+       const tb = document.getElementById('m-body');
+       if(!tb) return;
+       tb.innerHTML = "";
+       if(!data.length) { tb.innerHTML='<tr><td colspan="6" class="text-center text-muted py-4">Data tidak ditemukan</td></tr>'; return; }
+       
+       data.forEach(r => {
+          let cls = 'bg-secondary';
+          if(r.status==='Approved') cls = 'bg-success';
+          else if((r.status||"").includes('Reject')) cls = 'bg-danger';
+          else if((r.status||"").includes('Waiting')) cls = 'bg-warning text-dark';
+
+          tb.innerHTML += `<tr>
+              <td><span class="fw-bold text-primary">${r.idgrup}</span></td>
+              <td>${r.namapic}</td>
+              <td>${r.namaperusahaan}</td>
+              <td><div style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${r.namatamu}">${r.namatamu}</div></td>
+              <td><span class="badge ${cls} badge-status">${r.status}</span></td>
+              <td class="text-center"><button class="btn btn-sm btn-outline-primary" onclick="openReview('${r.idgrup}')">Detail</button></td>
+          </tr>`;
+       });
+    }
+
+    // --- DAFTAR TAMU (VISITOR LOGIC) ---
+    function resetVisitorFilter() {
+      document.getElementById('v-text').value = "";
+      document.getElementById('v-date-start').value = "";
+      document.getElementById('v-date-end').value = "";
+      filterVisitor();
+    }
+
+    function filterVisitor() {
+       const txt = document.getElementById('v-text').value.toLowerCase();
+       const dStart = document.getElementById('v-date-start').value;
+       const dEnd = document.getElementById('v-date-end').value;
+       
+       const isSearching = (txt !== "" || dStart !== "" || dEnd !== "");
+       const now = new Date();
+       
+       VISITOR_DATA = RAW_DATA.filter(r => {
+          if (String(r.tipetamu).trim() === "Gate Menara") return false;
+
+          const matchText = (
+             String(r.namatamu || "").toLowerCase().includes(txt) || 
+             String(r.namaperusahaan || "").toLowerCase().includes(txt)
+          );
+          
+          let matchDate = true;
+          if(dStart && dEnd) {
+             const rowDate = String(r.timestamp || "").substring(0, 10);
+             matchDate = rowDate >= dStart && rowDate <= dEnd;
+          }
+
+          let isActive = true;
+          if (!isSearching) {
+             if (r.checkout && r.checkout.trim() !== "" && r.checkout.trim() !== "-") {
+                const outTime = new Date(r.checkout.replace(' ', 'T'));
+                if (!isNaN(outTime) && outTime < now) {
+                   isActive = false;
+                }
+             }
+          }
+
+          if (isSearching) {
+             return matchText && matchDate;
+          } else {
+             return isActive;
+          }
+       });
+       
+       renderVisitorTable(VISITOR_DATA);
+    }
+
+    function renderVisitorTable(data) {
+       const tb = document.getElementById('v-body');
+       tb.innerHTML = "";
+       if(!data.length) { tb.innerHTML='<tr><td colspan="8" class="text-center text-muted py-4">Data tidak ditemukan</td></tr>'; return; }
+       
+       data.forEach((r, idx) => {
+          let cls = 'bg-secondary';
+          if(r.status==='Approved') cls = 'bg-success';
+          else if((r.status||"").includes('Reject')) cls = 'bg-danger';
+          else if((r.status||"").includes('Waiting')) cls = 'bg-warning text-dark';
+
+          let penginapanInfo = `${r.tipeguesthouse || '-'} / ${r.nomorkamar || '-'}`;
+
+          tb.innerHTML += `<tr>
+              <td>${idx + 1}</td>
+              <td><div style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${r.namatamu}">${r.namatamu || '-'}</div></td>
+              <td>${r.namaperusahaan || '-'}</td>
+              <td>${penginapanInfo}</td>
+              <td>${r.checkin && r.checkin !== '-' ? String(r.checkin).substring(0, 16) : '-'}</td>
+              <td>${r.checkout && r.checkout !== '-' ? String(r.checkout).substring(0, 16) : '-'}</td>
+              <td><span class="badge ${cls} badge-status">${r.status || '-'}</span></td>
+              <td><small>${r.tujuankedatangan || '-'}</small></td>
+          </tr>`;
+       });
+    }
+
+    function exportVisitorExcel() {
+        if(!VISITOR_DATA.length) return alert("Tidak ada data untuk diexport!");
+        
+        let csv = '\uFEFF'; 
+        csv += 'No,Nama Tamu,Instansi,Penginapan,Check In,Check Out,Approval,Keterangan\n';
+        
+        VISITOR_DATA.forEach((r, idx) => {
+            let penginapanInfo = `${r.tipeguesthouse || '-'} / ${r.nomorkamar || '-'}`;
+            let row = [
+                idx + 1,
+                `"${String(r.namatamu||'').replace(/"/g, '""')}"`,
+                `"${String(r.namaperusahaan||'').replace(/"/g, '""')}"`,
+                `"${penginapanInfo.replace(/"/g, '""')}"`,
+                `"${String(r.checkin||'').replace(/"/g, '""')}"`,
+                `"${String(r.checkout||'').replace(/"/g, '""')}"`,
+                `"${String(r.status||'').replace(/"/g, '""')}"`,
+                `"${String(r.tujuankedatangan||'').replace(/"/g, '""')}"`
+            ];
+            csv += row.join(',') + '\n';
+        });
+        
+        let blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        let link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = "Laporan_Daftar_Tamu.csv";
+        link.style.visibility = 'hidden';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    }
+
+    function exportVisitorPDF() {
+        if(!VISITOR_DATA.length) return alert("Tidak ada data untuk diexport!");
+        
+        let divToPrint = document.getElementById('v-table-container').innerHTML;
+        let newWin = window.open('', 'Print-Window');
+        newWin.document.open();
+        newWin.document.write(`
+          <html>
+          <head>
+            <title>Laporan Daftar Tamu</title>
+            <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+            <style>
+              body { padding: 30px; font-family: 'Roboto', sans-serif; }
+              h3 { text-align: center; margin-bottom: 20px; font-weight: bold; }
+              table { width: 100%; border-collapse: collapse; }
+              th, td { border: 1px solid #333 !important; padding: 10px !important; font-size: 12px; }
+              th { background-color: #f1f3f4 !important; }
+              .badge { color: #000 !important; border: none !important; font-size: 11px; }
+            </style>
+          </head>
+          <body onload="window.print(); setTimeout(function(){window.close();}, 500);">
+            <h3>Laporan Daftar Tamu</h3>
+            <div style="font-size: 12px; margin-bottom: 10px;">Dicetak pada: ${new Date().toLocaleString('id-ID')}</div>
+            ${divToPrint}
+          </body>
+          </html>
+        `);
+        newWin.document.close();
+    }
+
+    // --- CREDIT NOTE LOGIC ---
+    function resetCreditFilter() {
+      document.getElementById('c-text').value = "";
+      document.getElementById('c-date-start').value = "";
+      document.getElementById('c-date-end').value = "";
+      filterCredit();
+    }
+
+    function filterCredit() {
+       const txt = document.getElementById('c-text').value.toLowerCase();
+       const dStart = document.getElementById('c-date-start').value;
+       const dEnd = document.getElementById('c-date-end').value;
+       
+       CREDIT_DATA = RAW_DATA.filter(r => {
+          const matchText = (
+             String(r.idgrup || "").toLowerCase().includes(txt) || 
+             String(r.namaperusahaan || "").toLowerCase().includes(txt) ||
+             String(r.bebancostcenter || "").toLowerCase().includes(txt)
+          );
+          
+          let matchDate = true;
+          if(dStart && dEnd) {
+             const rowDate = String(r.timestamp || "").substring(0, 10);
+             matchDate = rowDate >= dStart && rowDate <= dEnd;
+          }
+
+          return matchText && matchDate;
+       });
+       
+       renderCreditTable(CREDIT_DATA);
+    }
+
+    function renderCreditTable(data) {
+       const tb = document.getElementById('c-body');
+       tb.innerHTML = "";
+       if(!data.length) { tb.innerHTML='<tr><td colspan="8" class="text-center text-muted py-4">Data tidak ditemukan</td></tr>'; return; }
+       
+       data.forEach((r, idx) => {
+          let cls = 'bg-secondary';
+          if(r.status==='Approved') cls = 'bg-success';
+          else if((r.status||"").includes('Reject')) cls = 'bg-danger';
+          else if((r.status||"").includes('Waiting')) cls = 'bg-warning text-dark';
+
+          tb.innerHTML += `<tr>
+              <td>${idx + 1}</td>
+              <td><span class="fw-bold text-primary">${r.idgrup || '-'}</span></td>
+              <td>${r.namaperusahaan || '-'}</td>
+              <td>${r.bebancostcenter || '-'}</td>
+              <td>${r.totalbiayainap || 'Rp 0'}</td>
+              <td>${r.makantotal || 'Rp 0'}</td>
+              <td><span class="badge ${cls} badge-status">${r.status || '-'}</span></td>
+              <td class="text-center"><button class="btn btn-sm btn-outline-primary" onclick="openCNModal('${r.idgrup}')">Cetak Nota</button></td>
+          </tr>`;
+       });
+    }
+
+    function openCNModal(id) {
+       const r = RAW_DATA.find(x => x.idgrup === id);
+       document.getElementById('cn-id').value = id;
+       document.getElementById('cn-nomor').value = id; 
+
+       const guestDiv = document.getElementById('cn-guest-list');
+       guestDiv.innerHTML = "";
+       
+       const guests = (r.namatamu || "").split(',').map(x => x.trim()).filter(x => x);
+       guests.forEach((g, i) => {
+          guestDiv.innerHTML += `
+            <div class="form-check">
+              <input class="form-check-input cn-guest-check" type="checkbox" value="${g}" id="cng_${i}" checked>
+              <label class="form-check-label" for="cng_${i}">${g}</label>
+            </div>
+          `;
+       });
+       cnModal.show();
+    }
+
+    function closeCNModal() { cnModal.hide(); }
+
+    function exportCreditSummaryExcel() {
+        if(!CREDIT_DATA.length) return alert("Tidak ada data rekapan untuk diexport!");
+        
+        let csv = '\uFEFF'; 
+        csv += 'No,ID Pengajuan,Perusahaan,CC Beban,Biaya Inap,Biaya Makan,Status\n';
+        
+        CREDIT_DATA.forEach((r, idx) => {
+            let row = [
+                idx + 1,
+                `"${String(r.idgrup||'').replace(/"/g, '""')}"`,
+                `"${String(r.namaperusahaan||'').replace(/"/g, '""')}"`,
+                `"${String(r.bebancostcenter||'').replace(/"/g, '""')}"`,
+                `"${String(r.totalbiayainap||'Rp 0').replace(/"/g, '""')}"`,
+                `"${String(r.makantotal||'Rp 0').replace(/"/g, '""')}"`,
+                `"${String(r.status||'').replace(/"/g, '""')}"`
+            ];
+            csv += row.join(',') + '\n';
+        });
+        
+        let blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        let link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = "Laporan_Rekapan_Credit_Note.csv";
+        link.style.visibility = 'hidden';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    }
+
+    function executePrintCN(type) {
+        const id = document.getElementById('cn-id').value;
+        const cnNomor = document.getElementById('cn-nomor').value || id;
+        const glAcc = document.getElementById('cn-gl-account').value || "70107100";
+        const r = RAW_DATA.find(x => x.idgrup === id);
+        
+        const checks = document.querySelectorAll('.cn-guest-check:checked');
+        if(checks.length === 0) return alert("Pilih minimal 1 tamu untuk dicetak!");
+        
+        const incInap = document.getElementById('cn-inc-inap').checked;
+        const incMakan = document.getElementById('cn-inc-makan').checked;
+        const incBeban = document.getElementById('cn-inc-beban').checked;
+
+        let selectedGuests = Array.from(checks).map(c => c.value);
+        let customerText = selectedGuests.join('<br>'); 
+        let signName = selectedGuests.join(' / ');
+
+        const cetakDate = formatTanggalIndo(new Date());
+        const logoUrl = APP_CONFIG.LOGO_URL || ""; 
+
+        let valInap = incInap ? (parseInt(String(r.totalbiayainap || "0").replace(/[^0-9]/g, '')) || 0) : 0;
+        let valMakan = incMakan ? (parseInt(String(r.makantotal || "0").replace(/[^0-9]/g, '')) || 0) : 0;
+        let valBeban = incBeban && r.kategoribebanbiaya === 'Beban Perusahaan' ? (parseInt(String(r.totalbebanperusahaan || "0").replace(/[^0-9]/g, '')) || 0) : 0;
+        let gTotal = valInap + valMakan + valBeban;
+        
+        let nights = 0;
+        let pNight = 0;
+        if (r.checkin && r.checkout && r.checkin.trim() !== '-' && r.checkout.trim() !== '-') {
+            let dIn = new Date(r.checkin.replace(' ','T'));
+            let dOut = new Date(r.checkout.replace(' ','T'));
+            nights = (new Date(dOut.setHours(0,0,0,0)) - new Date(dIn.setHours(0,0,0,0)))/86400000;
+            if (new Date(r.checkout.replace(' ','T')).getHours() > 10) nights++;
+            if (nights < 1) nights = 1;
+        }
+
+        const formatStampCNText = (val) => {
+            if (!val || val === "-") return '<div class="sign-line"></div>';
+            let parts = String(val).split(" | ");
+            if (parts.length >= 2) {
+               let color = parts[0] === 'APPROVED' ? '#198754' : '#dc3545';
+               return `<div style="color:${color}; font-weight:bold; font-size:10px; margin: 15px 0 5px 0;">${parts[0]}<br><span style="color:#555; font-weight:normal; font-size:9px;">${parts[1]}</span></div><div style="border-bottom: 1px solid #000; margin-bottom: 5px;"></div>`;
+            }
+            return '<div class="sign-line"></div>';
+        };
+
+        const getApproverNameCN = (val, defaultName, roleTitle) => {
+           let name = defaultName;
+           if (val && val !== "-") {
+              let parts = String(val).split(" | ");
+              if (parts[2]) {
+                 name = parts[2];
+              }
+           }
+           return `<div style="font-weight:bold;">${name}</div><div style="font-size:9px;">${roleTitle}</div>`;
+        };
+
+        const htmlLayout = `
+      <table style="width: 100%; border-bottom: 2px solid #333; padding-bottom: 10px; margin-bottom: 20px;">
+        <tr>
+          <td style="width: 10%; vertical-align: top; text-align: left;">
+            ${logoUrl ? `<img src="${logoUrl}" height="50" style="height: 30px; width: auto; object-fit: contain;">` : ''}
+          </td>
+          
+          <td style="width: 60%; text-align: center; vertical-align: top;">
+            <h2 style="margin: 0; color: #1a1a1a; font-size: 16px;">CREDIT NOTE</h2>
+            <h4 style="margin: 5px 0 0 0; font-size: 11px;">GUEST HOUSE PT SMART TBK UNIT TARJUN</h4>
+          </td>
+
+          <td style="width: 30%; vertical-align: top; text-align: right;">
+            <table style="width: 130px; float: right; border-collapse: collapse; border: 1px solid black; font-size: 8px; text-align: left; color: #333;">
+                <tr>
+                    <td style="border: 1px solid black; padding: 3px 5px; font-weight: bold;">Form No</td>
+                    <td style="border: 1px solid black; padding: 3px 5px; font-weight: bold;">: FGA 036</td>
+                </tr>
+                <tr>
+                    <td style="border: 1px solid black; padding: 3px 5px; font-weight: bold;">Revision</td>
+                    <td style="border: 1px solid black; padding: 3px 5px; font-weight: bold;">: 1.2</td>
+                </tr>
+                <tr>
+                    <td style="border: 1px solid black; padding: 3px 5px; font-weight: bold;">Date of Issued</td>
+                    <td style="border: 1px solid black; padding: 3px 5px; font-weight: bold;">: 260508</td>
+                </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
+
+            <table class="info-table sz-10">
+                <tr>
+                    <td width="20%">Tanggal</td><td width="2%">:</td><td width="30%">${cetakDate}</td>
+                    <td width="20%">Perusahaan</td><td width="2%">:</td><td>${r.namaperusahaan || '-'}</td>
+                </tr>
+                <tr>
+                    <td>No</td><td>:</td><td>${cnNomor}</td>
+                    <td>Nomor PO</td><td>:</td><td>${r.nopo || '-'}</td>
+                </tr>
+                <tr>
+                    <td>Nama Guest House</td><td>:</td><td>${r.tipeguesthouse || '-'}</td>
+                    <td>Gl Account</td><td>:</td><td>${glAcc}</td>
+                </tr>
+                <tr>
+                    <td>Jenis Pembayaran</td><td>:</td><td>Cost Center</td>
+                    <td>Beban Cost Center</td><td>:</td><td>${r.bebancostcenter || '-'}</td>
+                </tr>
+            </table>
+
+            <table class="main-table sz-10">
+                <thead>
+                    <tr>
+                        <th width="30%">Customer</th>
+                        <th width="12%">Check In</th>
+                        <th width="12%">Check Out</th>
+                        <th width="5%">Qty</th>
+                        <th width="8%">Unit</th>
+                        <th width="15%">Unit Price (Rp)</th>
+                        <th width="18%">Total (Rp)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>${customerText}</td>
+                        <td class="text-center">${r.checkin && r.checkin !== '-' ? r.checkin.substring(0,10) : '-'}</td>
+                        <td class="text-center">${r.checkout && r.checkout !== '-' ? r.checkout.substring(0,10) : '-'}</td>
+                        <td class="text-center">${nights}</td>
+                        <td class="text-center">Night</td>
+                        <td class="text-right">${incInap ? pNight.toLocaleString('id-ID') : '-'}</td>
+                        <td class="text-right">${incInap ? valInap.toLocaleString('id-ID') : '-'}</td>
+                    </tr>
+                    ${incMakan ? `<tr><td>+ Konsumsi/Makan</td><td></td><td></td><td></td><td></td><td></td><td class="text-right">${valMakan.toLocaleString('id-ID')}</td></tr>` : ''}
+                    ${incBeban && valBeban > 0 ? `<tr><td>+ Beban Perusahaan</td><td></td><td></td><td></td><td></td><td></td><td class="text-right">${valBeban.toLocaleString('id-ID')}</td></tr>` : ''}
+                    <tr style="height: 50px; vertical-align: top;">
+                        <td></td><td></td><td></td><td></td><td></td><td></td><td></td>
+                    </tr>
+                    <tr class="text-bold">
+                        <td colspan="6" class="text-right">Grand Total</td>
+                        <td class="text-right">${gTotal.toLocaleString('id-ID')}</td>
+                    </tr>
+                    <tr class="terbilang-row">
+                        <td colspan="7">
+                            <strong>Terbilang : </strong> ${gTotal > 0 ? terbilang(gTotal) + " Rupiah" : "-"} 
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <div class="footer-section sz-10">
+                <div class="payment-info">
+                </div>
+
+                <div class="signatures">
+                    <div class="sign-box">
+                        <div>Hormat Kami,</div>
+                        ${formatStampCNText(r.waktuapprovehrga)}
+                        ${getApproverNameCN(r.waktuapprovehrga, 'Anton Supriyadi', 'HRGA Dept Head')}
+                    </div>
+                    <div class="sign-box">
+                        <div>Customer Sign,</div><div class="sign-line"></div><div>( ${signName} )</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="thank-you sz-10">
+                Thank you<br><span style="font-size: 10px; letter-spacing: 2px;">FOR VISITING</span>
+            </div>
+        </div>
+        `;
+
+        const fullHTML = `
+          <html>
+          <head>
+            <title>Cetak Nota - ${cnNomor}</title>
+            <style>
+              @page { size: A4; margin: 2cm; }
+              body { font-family: Arial, sans-serif; color: #000; background: #fff; margin: 0; padding: 0; }
+              .sz-14 { font-size: 14pt; font-weight: bold; }
+              .sz-9 { font-size: 9pt; }
+              .sz-10 { font-size: 10pt; }
+              
+              .cn-page { box-sizing: border-box; }
+              .company-name { font-weight: bold; margin-top: 5px; }
+              .company-addr { font-weight: normal; }
+              .doc-title { text-align: center; margin: 25px 0; }
+              
+              .info-table { width: 100%; border: none; margin-bottom: 20px; }
+              .info-table td { padding: 3px; vertical-align: top; border: none; }
+              
+              .main-table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
+              .main-table th, .main-table td { border: 1px solid #000; padding: 6px; }
+              .main-table th { background-color: #f1f3f4; text-align: center; font-weight: bold; }
+              
+              .text-center { text-align: center; }
+              .text-right { text-align: right; }
+              .text-bold { font-weight: bold; }
+              
+              .footer-section { display: flex; justify-content: space-between; }
+              .payment-info { width: 55%; }
+              .signatures { width: 45%; display: flex; justify-content: space-between; text-align: center; }
+              .sign-box { width: 45%; }
+              .sign-line { border-bottom: 1px solid #000; margin-top: 50px; margin-bottom: 5px; }
+              
+              .thank-you { text-align: center; margin-top: 40px; font-weight: bold; font-style: italic; }
+            </style>
+          </head>
+          <body>
+            ${htmlLayout}
+          </body>
+          </html>
+        `;
+
+        closeCNModal();
+
+        if(type === 'pdf') {
+            let newWin = window.open('', 'Print-Window');
+            newWin.document.open();
+            newWin.document.write(fullHTML);
+            newWin.document.close();
+            setTimeout(() => { newWin.print(); }, 800); 
+        } else if (type === 'excel') {
+            let blob = new Blob([fullHTML], { type: 'application/vnd.ms-excel' });
+            let link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = `Credit_Note_${cnNomor}.xls`;
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+    }
+
+    // --- LOGIKA REVIEW MODAL & CRUD UMUM ---
+    function openReview(id) {
+       const r = RAW_DATA.find(x => x.idgrup === id);
+       const body = document.getElementById('rev-body');
+       const acts = document.getElementById('rev-actions');
+       
+       let mealHtml = "";
+       try { JSON.parse(r.mealdetail).forEach(m=>mealHtml+=`<div class="small text-muted">- ${m.tgl} @ ${m.loc} (${m.qty} pax)</div>`); } catch(e){}
+       
+       let bebanHtml = "";
+       if (r.kategoribebanbiaya === 'Beban Perusahaan') {
+           try { 
+               JSON.parse(r.detailbebanperusahaan).forEach(b => {
+                   bebanHtml += `<div class="small text-muted">- ${b.ket} : Rp ${Number(b.nom).toLocaleString('id-ID')}</div>`;
+               });
+           } catch(e){}
+       }
+
+       const infoRow = (lbl, val) => `
+         <div class="row mb-1 border-bottom border-light pb-1">
+            <div class="col-12 col-sm-4 fw-bold text-secondary small text-uppercase modal-info-label">${lbl}</div>
+            <div class="col-12 col-sm-8 text-break modal-info-value">${val || '-'}</div>
+         </div>`;
+       
+       const sect = (title) => `<div class="mt-3 mb-2 fw-bold text-primary border-bottom pb-1">${title}</div>`;
+
+       const logoUrl = APP_CONFIG.LOGO_URL || ""; 
+
+       const isMenara = r.tipetamu === 'Gate Menara';
+       let akomodasiSection = isMenara ? '' : `
+          ${sect('AKOMODASI & KONSUMSI')}
+          ${infoRow('Penginapan', r.tipeguesthouse)}
+          ${infoRow('Check In/Out', r.checkin + ' - ' + r.checkout)}
+          ${infoRow('Transportasi GH', r.transantarjemputgh || '-')}
+          ${infoRow('No Kamar', r.nomorkamar)}
+          ${infoRow('Detail Makan', mealHtml || '-')}
+          ${infoRow('Total Biaya Inap', r.totalbiayainap)}
+          ${infoRow('Total Biaya Makan', r.makantotal)}
+       `;
+
+       let adminLogHtml = "";
+       if (CURR_USER.role === 'administrator' && r.logaktivitas) {
+           adminLogHtml = sect('LOG AKTIVITAS (ADMIN ONLY)') + 
+           `<div class="small text-muted p-2 bg-light border rounded" style="white-space:pre-wrap;">${r.logaktivitas}</div>`;
+       }
+
+       body.innerHTML = `
+          <div class="d-flex align-items-center justify-content-between border-bottom pb-3 mb-3">
+             ${logoUrl ? `<img src="${logoUrl}" height="50" style="height: 50px; width: auto; object-fit: contain;" alt="Logo">` : '<div style="width: 50px;"></div>'}
+             <div class="text-center w-100 px-3">
+                <h5 class="fw-bold mb-0 text-dark">FORMULIR KUNJUNGAN TAMU</h5>
+                <small class="text-muted"></small>
+             </div>
+             <div style="width: 50px;"></div>
+          </div>
+
+          ${sect('INFO UMUM')}
+          ${infoRow('ID Pengajuan', r.idgrup)}
+          ${infoRow('Nama PIC', r.namapic + ' (' + r.departemenpic + ')')}
+          ${infoRow('Tipe Tamu', `<span class="badge bg-dark">${r.tipetamu}</span>`)}
+          ${infoRow('Status', `<span class="badge bg-secondary">${r.status}</span>`)}
+
+          ${sect('DETAIL TAMU & TUJUAN')}
+          ${infoRow('Perusahaan', r.namaperusahaan)}
+          ${infoRow('Tujuan', r.tujuankedatangan)}
+          ${infoRow('Kategori Beban', r.kategoribebanbiaya)}
+          ${r.kategoribebanbiaya === 'Beban Perusahaan' ? infoRow('Rincian Beban', bebanHtml || '-') + infoRow('Total Beban Perusahaan', r.totalbebanperusahaan) : infoRow('Jumlah Biaya', r.jumlahbebanbiaya)}
+          ${infoRow('Daftar Tamu', r.namatamu)}
+          ${infoRow('No PO / Beban', (r.nopo||'-') + ' / ' + (r.bebancostcenter||'-'))}
+          ${infoRow('<span class="text-primary fw-bold">TOTAL KESELURUHAN</span>', `<span class="fw-bold text-primary">${r.totalkeseluruhan || 'Rp 0'}</span>`)}
+
+          ${sect('AKSES & TRANSPORTASI')}
+          ${infoRow('Akses Pabrik', r.aksesmasuk + ' s/d ' + r.akseskeluar)}
+          ${infoRow('Jemput', (r.transdatangtgl||'-') + ' <br>Unit: ' + (r.transdatangunit||'-') + ' | Lokasi: ' + (r.lokasijemput||'-'))}
+          ${infoRow('Antar', (r.transpulangtgl||'-') + ' <br>Unit: ' + (r.transpulangunit||'-') + ' | Lokasi: ' + (r.lokasiantar||'-'))}
+
+          ${akomodasiSection}
+          
+          ${adminLogHtml}
+          
+          ${r.alasanreject ? `<div class="alert alert-danger mt-3 p-2 small"><b>Alasan Reject:</b> ${r.alasanreject}</div>`:''}
+       `;
+       
+       let btns = "";
+       if (r.status === "Approved") {
+          btns += `<button class="btn btn-success" onclick="downloadPDF('${id}', this)"><i class="material-icons align-middle" style="font-size:16px">picture_as_pdf</i> Download PDF</button>`;
+       }
+
+       if (CURR_USER.role === 'ga' || CURR_USER.role === 'administrator') {
+          btns += `<button class="btn btn-primary" onclick="editData('${id}')">Edit</button>`;
+          
+          if (r.status === "Approved") {
+             btns += `<button class="btn btn-warning text-dark fw-bold" onclick="act('${id}','reject')">Batalkan (Reject)</button>`;
+          }
+
+          btns += `<button class="btn btn-outline-danger" onclick="act('${id}','delete')">Hapus</button>`;
+       } 
+       else if (CURR_USER.role === 'user' && r.status === 'Approved') {
+          btns += `<button class="btn btn-primary" onclick="editData('${id}')">Edit Data</button>`;
+       }
+       else if (['procurement','hrga','management'].includes(CURR_USER.role)) {
+          if ((r.status || "").toLowerCase().includes(CURR_USER.role)) {
+             btns += `<button class="btn btn-success" onclick="act('${id}','approve')">Approve</button>`;
+             btns += `<button class="btn btn-danger" onclick="act('${id}','reject')">Reject</button>`;
+          }
+       }
+       
+       acts.innerHTML = btns;
+       reviewModal.show();
+    }
+
+    function closeModal() { reviewModal.hide(); }
+
+    async function act(id, type) {
+       let reason = "";
+       if(type==='reject') {
+          reason = prompt("Masukkan alasan penolakan (Wajib Diisi):");
+          if(!reason) {
+             alert("Alasan penolakan tidak boleh kosong!");
+             return;
+          }
+       } else if (type==='delete') {
+          if(!confirm("Yakin hapus data ini permanen?")) return;
+       }
+       
+       loading(true);
+       const r = RAW_DATA.find(x => x.idgrup === id);
+       const tsStr = getTimestampStr();
+       const oldLog = r && r.logaktivitas ? r.logaktivitas + "\n" : "";
+
+       try {
+          if (type === 'delete') {
+             const { error } = await sb.from('pengajuan_tamu').delete().eq('idgrup', id);
+             loading(false);
+             if (error) return alert("Gagal menghapus: " + error.message);
+             alert("Data berhasil dihapus permanen.");
+          } else if (type === 'reject') {
+             const updateData = {
+                status: `Rejected by ${CURR_USER.role.toUpperCase()}`,
+                alasanreject: reason,
+                logaktivitas: `${oldLog}[${tsStr}] REJECT oleh ${CURR_USER.nama} (${CURR_USER.role.toUpperCase()}) - Alasan: ${reason}`
+             };
+             const { error } = await sb.from('pengajuan_tamu').update(updateData).eq('idgrup', id);
+             loading(false);
+             if (error) return alert("Gagal reject: " + error.message);
+             alert("Pengajuan berhasil ditolak (Rejected).");
+          } else if (type === 'approve') {
+             const stamp = `APPROVED | ${tsStr} | ${CURR_USER.nama}`;
+             let nextStatus = "Approved";
+             let updateData = {};
+
+             if (CURR_USER.role === 'procurement') {
+                nextStatus = "Waiting HRGA";
+                updateData.waktuapproveprocurement = stamp;
+             } else if (CURR_USER.role === 'hrga') {
+                nextStatus = (r.tipetamu === 'Gate Menara') ? "Approved" : "Waiting Management";
+                updateData.waktuapprovehrga = stamp;
+             } else if (CURR_USER.role === 'management') {
+                nextStatus = "Approved";
+                updateData.waktuapprovemanagement = stamp;
+             }
+
+             updateData.status = nextStatus;
+             updateData.logaktivitas = `${oldLog}[${tsStr}] APPROVE oleh ${CURR_USER.nama} (${CURR_USER.role.toUpperCase()}) -> ${nextStatus}`;
+
+             const { error } = await sb.from('pengajuan_tamu').update(updateData).eq('idgrup', id);
+             loading(false);
+             if (error) return alert("Gagal approve: " + error.message);
+             alert("Pengajuan berhasil disetujui! Status saat ini: " + nextStatus);
+          }
+
+          closeModal();
+          loadData();
+       } catch (err) {
+          loading(false);
+          alert("Terjadi kesalahan sistem saat memproses aksi.");
+       }
+    }
+    
+    function downloadPDF(id, btn) {
+       const r = RAW_DATA.find(x => x.idgrup === id);
+       if (!r) return alert("Data tidak ditemukan!");
+
+       const oldText = btn.innerHTML;
+       btn.innerHTML = "Memproses..."; btn.disabled = true;
+
+       const logoUrl = APP_CONFIG.LOGO_URL || "";
+       const element = document.createElement('div');
+       element.style.padding = '20px';
+       element.style.fontFamily = 'Arial, sans-serif';
+       element.style.fontSize = '12px';
+       element.innerHTML = `
+         <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #1a1a1a; padding-bottom:10px; margin-bottom:15px;">
+            ${logoUrl ? `<img src="${logoUrl}" style="height:40px;">` : '<div></div>'}
+            <div style="text-align:center;">
+               <h3 style="margin:0; font-size:16px; font-weight:bold;">GATE PASS / SURAT IZIN KUNJUNGAN</h3>
+               <div style="font-size:11px;">PT SMART TBK UNIT TARJUN</div>
+            </div>
+            <div style="font-weight:bold; font-size:12px;">${r.idgrup}</div>
+         </div>
+         <table style="width:100%; border-collapse:collapse; margin-bottom:15px;">
+            <tr><td style="padding:5px; width:30%; font-weight:bold;">Nama PIC / Dept</td><td style="padding:5px;">: ${r.namapic} (${r.departemenpic})</td></tr>
+            <tr><td style="padding:5px; font-weight:bold;">Tipe Tamu</td><td style="padding:5px;">: ${r.tipetamu}</td></tr>
+            <tr><td style="padding:5px; font-weight:bold;">Perusahaan</td><td style="padding:5px;">: ${r.namaperusahaan || '-'}</td></tr>
+            <tr><td style="padding:5px; font-weight:bold;">Daftar Tamu</td><td style="padding:5px;">: ${r.namatamu || '-'}</td></tr>
+            <tr><td style="padding:5px; font-weight:bold;">Tujuan</td><td style="padding:5px;">: ${r.tujuankedatangan || '-'}</td></tr>
+            <tr><td style="padding:5px; font-weight:bold;">Akses Pabrik</td><td style="padding:5px;">: ${r.aksesmasuk || '-'} s/d ${r.akseskeluar || '-'}</td></tr>
+            <tr><td style="padding:5px; font-weight:bold;">Penginapan / Kamar</td><td style="padding:5px;">: ${r.tipeguesthouse || '-'} / ${r.nomorkamar || '-'}</td></tr>
+            <tr><td style="padding:5px; font-weight:bold;">Status</td><td style="padding:5px; color:#198754; font-weight:bold;">: ${r.status}</td></tr>
+         </table>
+         <div style="margin-top:25px; display:flex; justify-content:space-between; text-align:center; font-size:11px;">
+            <div style="width:32%; border:1px solid #ddd; padding:8px;">
+               <b>Procurement</b><br><br>${r.waktuapproveprocurement || '-'}
+            </div>
+            <div style="width:32%; border:1px solid #ddd; padding:8px;">
+               <b>HRGA</b><br><br>${r.waktuapprovehrga || '-'}
+            </div>
+            <div style="width:32%; border:1px solid #ddd; padding:8px;">
+               <b>Management</b><br><br>${r.waktuapprovemanagement || '-'}
+            </div>
+         </div>
+       `;
+
+       const opt = {
+         margin: 10,
+         filename: `GatePass_${r.idgrup}.pdf`,
+         image: { type: 'jpeg', quality: 0.98 },
+         html2canvas: { scale: 2, useCORS: true },
+         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+       };
+
+       html2pdf().set(opt).from(element).save().then(() => {
+          btn.innerHTML = oldText; btn.disabled = false;
+       }).catch(err => {
+          btn.innerHTML = oldText; btn.disabled = false;
+          alert("Gagal membuat PDF: " + err);
+       });
+    }
+
+    function editData(id) {
+      const r = RAW_DATA.find(x => x.idgrup === id);
+      EDIT_ID = id;
+      closeModal();
+      nav('form');
+      document.getElementById('form-title').innerText = "Edit Pengajuan: " + id;
+      document.getElementById('btn-cancel').classList.remove('d-none');
+
+      document.getElementById('f-orig-pic').value = r.namapic;
+      document.getElementById('f-orig-nik').value = r.nikpic;
+      document.getElementById('f-orig-dept').value = r.departemenpic;
+      document.getElementById('f-orig-cc').value = r.costcenterpic;
+      
+      document.getElementById('f-pic').value = r.namapic;
+      document.getElementById('f-dept').value = r.departemenpic;
+
+      document.getElementById('f-tipe').value = r.tipetamu; togglePO();
+      document.getElementById('f-po').value = r.nopo;
+      document.getElementById('f-comp').value = r.namaperusahaan;
+      document.getElementById('f-beban').value = r.bebancostcenter;
+      document.getElementById('f-tujuan').value = r.tujuankedatangan;
+      
+      document.getElementById('f-kategori-beban').value = r.kategoribebanbiaya || "-";
+      document.getElementById('f-jumlah-beban').value = r.jumlahbebanbiaya || "";
+      toggleKategoriBeban();
+
+      document.getElementById('beban-list').innerHTML="";
+      if (r.kategoribebanbiaya === 'Beban Perusahaan') {
+          try { 
+              const bd = JSON.parse(r.detailbebanperusahaan);
+              if(bd && bd.length > 0) {
+                  bd.forEach(b => addBebanRow(b));
+              } else {
+                  addBebanRow();
+              }
+          } catch(e) { addBebanRow(); }
+      } else {
+          addBebanRow();
+      }
+
+      document.getElementById('guest-list').innerHTML="";
+      if(r.namatamu) r.namatamu.split(',').forEach(x=>addGuest(x.trim()));
+
+      const fmtDateOnly = (v) => v ? String(v).substring(0, 10) : '';
+      document.getElementById('f-pabrik-in').value = fmtDateOnly(r.aksesmasuk);
+      document.getElementById('f-pabrik-out').value = fmtDateOnly(r.akseskeluar);
+      
+      const fmtDT = (v) => v ? String(v).replace(' ','T') : '';
+      document.getElementById('f-trans-in-date').value = fmtDT(r.transdatangtgl);
+      document.getElementById('f-trans-in-jenis').value = r.transdatangunit;
+      document.getElementById('f-lokasi-in').value = r.lokasijemput || "";
+      
+      document.getElementById('f-trans-out-date').value = fmtDT(r.transpulangtgl);
+      document.getElementById('f-trans-out-jenis').value = r.transpulangunit;
+      document.getElementById('f-lokasi-out').value = r.lokasiantar || "";
+      
+      if (r.tipetamu === 'Gate Menara') {
+         document.getElementById('sec-konsumsi').classList.add('d-none');
+         document.getElementById('sec-penginapan').classList.add('d-none');
+         document.getElementById('sec-grand-total').classList.add('d-none');
+      } else {
+         document.getElementById('sec-konsumsi').classList.remove('d-none');
+         document.getElementById('sec-penginapan').classList.remove('d-none');
+         document.getElementById('sec-grand-total').classList.remove('d-none');
+         
+         document.getElementById('meal-list').innerHTML="";
+         try { JSON.parse(r.mealdetail).forEach(m=>addMealRow(m)); } catch(e){}
+         
+         document.getElementById('f-room').value = r.tipeguesthouse;
+         document.getElementById('f-trans-gh').value = r.transantarjemputgh || "-";
+         document.getElementById('f-room-no').value = r.nomorkamar || ""; 
+         document.getElementById('f-in').value = fmtDT(r.checkin);
+         document.getElementById('f-out').value = fmtDT(r.checkout);
+      }
+      
+      reCalcAll();
+      
+      const isUserApprovedEdit = (CURR_USER.role === 'user' && r.status === 'Approved');
+      applyUserEditRestrictions(isUserApprovedEdit);
+    }
+
+    function resetForm() {
+       try {
+           EDIT_ID = null;
+           document.getElementById('form-title').innerText = "Buat Pengajuan Baru";
+           document.getElementById('btn-cancel').classList.add('d-none');
+           
+           if(CURR_USER) {
+              document.getElementById('f-pic').value = CURR_USER.nama;
+              document.getElementById('f-dept').value = CURR_USER.dept;
+           }
+           
+           const ids = ['f-comp','f-tujuan','f-po','f-beban','f-pabrik-in','f-pabrik-out',
+                        'f-trans-in-jenis','f-trans-out-jenis','f-lokasi-in','f-lokasi-out',
+                        'f-room-no','f-trans-gh','f-kategori-beban','f-jumlah-beban'];
+           ids.forEach(i=> { 
+               const el = document.getElementById(i);
+               if(el) {
+                   if(el.tagName === 'SELECT') el.value = "-";
+                   else el.value = "";
+               }
+           });
+
+           document.getElementById('f-tipe').value = "Internal";
+           togglePO(); 
+           toggleKategoriBeban();
+
+           const gl = document.getElementById('guest-list');
+           if(gl) gl.innerHTML=""; 
+           addGuest(); 
+           
+           const ml = document.getElementById('meal-list');
+           if(ml) ml.innerHTML="";
+
+           const bl = document.getElementById('beban-list');
+           if(bl) bl.innerHTML="";
+           addBebanRow();
+           document.getElementById('f-b-grand').value = "Rp 0";
+
+           const fr = document.getElementById('f-room');
+           if(fr) fr.value="-";
+           
+           document.getElementById('box-trans-gh').classList.add('d-none');
+           document.getElementById('sec-konsumsi').classList.remove('d-none');
+           document.getElementById('sec-penginapan').classList.remove('d-none');
+           document.getElementById('sec-grand-total').classList.remove('d-none');
+           
+           reCalcAll();
+           applyUserEditRestrictions(false);
+       } catch(e) { console.error("Reset Error", e); }
+    }
+  </script>
+</body>
+</html>
